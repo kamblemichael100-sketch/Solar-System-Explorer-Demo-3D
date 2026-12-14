@@ -1,0 +1,1613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Solar System Explorer</title>
+<style>
+  :root{ --bg:#05070f; --fg:#e8f0ff; --dim:#8fa3c0; --accent:#4fc3ff; --accent2:#7fe0ff; }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    overflow:hidden; user-select:none;}
+  #c{position:fixed;inset:0;display:block;width:100%;height:100%;z-index:0;}
+  #vignette{position:fixed;inset:0;z-index:6;pointer-events:none;
+    background:radial-gradient(circle at 50% 45%,transparent 55%,rgba(0,0,0,.35) 100%);}
+
+  #cards{position:fixed;inset:0;z-index:5;overflow-y:auto;padding:90px 30px 100px;display:none;}
+  .cards-header{text-align:center;margin-bottom:30px;}
+  .cards-header h2{font-size:32px;font-weight:800;margin:0 0 8px;letter-spacing:-.02em;}
+  .cards-header p{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0;}
+  .cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px;
+    max-width:1400px;margin:0 auto;}
+  .card{background:rgba(20,32,54,.72);border:1px solid rgba(79,195,255,.25);
+    border-radius:16px;padding:18px;cursor:pointer;transition:all .2s;
+    backdrop-filter:blur(8px);}
+  .card:hover{border-color:var(--accent);transform:translateY(-3px);
+    background:rgba(35,55,90,.85);box-shadow:0 10px 30px rgba(79,195,255,.15);}
+  .card:active{transform:translateY(-1px);}
+  .card-thumb{position:relative;width:100%;aspect-ratio:1;border-radius:12px;
+    overflow:hidden;margin-bottom:14px;background:#0a1020;}
+  .card-thumb img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block;}
+  .card-thumb .fallback{position:absolute;left:20%;top:20%;width:60%;height:60%;
+    border-radius:50%;opacity:.9;display:none;}
+  .card-thumb .fallback.show{display:block;}
+  .card-name{font-size:20px;font-weight:700;margin-bottom:4px;}
+  .card-type{font-size:11px;text-transform:uppercase;letter-spacing:.1em;
+    color:var(--dim);margin-bottom:12px;}
+  .card-fact{font-size:13px;color:#b8c9e0;line-height:1.45;}
+  .card-fact::before{content:"★ ";color:var(--accent);}
+
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10;}
+  .title{position:absolute;top:22px;left:26px;font-size:20px;font-weight:700;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--fg);opacity:.92;}
+  .title span{color:var(--accent);}
+  .subtitle{position:absolute;top:50px;left:26px;font-size:12px;letter-spacing:.18em;
+    text-transform:uppercase;color:var(--dim);}
+  #hint{position:absolute;bottom:24px;left:26px;font-size:11px;letter-spacing:.12em;
+    text-transform:uppercase;color:var(--dim);opacity:.7;}
+  #controls{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);
+    display:flex;gap:10px;pointer-events:auto;flex-wrap:wrap;justify-content:center;
+    max-width:95vw;}
+  .btn{background:rgba(20,32,54,.72);border:1px solid rgba(79,195,255,.35);
+    color:var(--fg);padding:14px 18px;border-radius:14px;font-size:14px;font-weight:600;
+    letter-spacing:.04em;cursor:pointer;backdrop-filter:blur(8px);
+    transition:background .15s,border-color .15s,transform .1s;min-width:80px;text-align:center;
+    white-space:nowrap;}
+  .btn:hover{background:rgba(35,55,90,.85);border-color:var(--accent);}
+  .btn:active{transform:scale(.96);}
+  .btn.active{background:rgba(79,195,255,.25);border-color:var(--accent);color:#fff;}
+  .btn.primary{background:rgba(79,195,255,.16);border-color:rgba(79,195,255,.55);}
+
+  #panel{position:fixed;top:0;right:0;height:100%;width:min(440px,90vw);
+    background:linear-gradient(180deg,rgba(8,14,28,.97),rgba(8,14,28,.93));
+    border-left:1px solid rgba(79,195,255,.28);backdrop-filter:blur(16px);
+    transform:translateX(105%);transition:transform .42s cubic-bezier(.22,1,.36,1);
+    z-index:20;display:flex;flex-direction:column;padding:34px 30px;overflow-y:auto;}
+  #panel.open{transform:translateX(0);}
+  #panel::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;
+    background:linear-gradient(90deg,var(--accent),var(--accent2),transparent);}
+  #panel .eyebrow{font-size:12px;letter-spacing:.2em;text-transform:uppercase;
+    color:var(--accent);margin-bottom:6px;font-weight:700;}
+  #panel h1{margin:0 0 4px;font-size:38px;font-weight:800;letter-spacing:-.01em;}
+  #panel .type{color:var(--dim);font-size:14px;margin-bottom:16px;}
+  #panel .description{font-size:14.5px;line-height:1.55;color:#b8c9e0;margin:0 0 18px;}
+  .size-compare{margin-bottom:22px;}
+  .size-head{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--dim);margin-bottom:6px;}
+  .size-head b{color:var(--fg);font-weight:600;letter-spacing:0;}
+  .size-bar{height:8px;background:rgba(143,163,192,.15);border-radius:4px;overflow:hidden;}
+  .size-fill{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));
+    border-radius:4px;transition:width .5s ease;}
+  .section-title{font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--accent);margin:20px 0 8px;font-weight:700;}
+  #panel .stats{display:grid;grid-template-columns:1fr;gap:2px;margin-bottom:6px;}
+  .stat{display:flex;justify-content:space-between;padding:11px 0;
+    border-bottom:1px solid rgba(143,163,192,.16);font-size:15px;}
+  .stat b{color:var(--dim);font-weight:500;}
+  .stat span{color:var(--fg);font-weight:600;text-align:right;}
+  .exploration{font-size:14px;color:#cfe2ff;background:rgba(143,163,192,.08);
+    border:1px solid rgba(143,163,192,.14);padding:12px 14px;border-radius:10px;margin-bottom:18px;}
+  #panel .fact{background:rgba(79,195,255,.08);border-left:3px solid var(--accent);
+    padding:16px 18px;border-radius:0 12px 12px 0;font-size:15px;line-height:1.55;color:#cfe2ff;}
+  #panel .fact::before{content:"Did you know";display:block;font-size:11px;letter-spacing:.18em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:7px;font-weight:700;}
+  #close{position:absolute;top:22px;right:22px;background:none;border:none;color:var(--dim);
+    font-size:26px;cursor:pointer;line-height:1;padding:6px 10px;border-radius:8px;z-index:25;}
+  #close:hover{color:#fff;background:rgba(255,255,255,.08);}
+  #panel .back{margin-top:22px;}
+  .panel-head{display:flex;align-items:center;gap:14px;margin-bottom:4px;}
+  .panel-head h1{margin:0;}
+  .panel-thumb{width:64px;height:64px;border-radius:50%;overflow:hidden;flex:0 0 auto;
+    border:2px solid rgba(79,195,255,.4);background:#0a1020;}
+  .panel-thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+  .panel-thumb.hidden{display:none;}
+  .panel-tabs{display:flex;margin:16px 0 18px;border-bottom:1px solid rgba(143,163,192,.16);}
+  .tab{flex:1;background:none;border:none;color:var(--dim);padding:12px 8px;font-size:12px;
+    font-weight:700;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;
+    border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .15s,border-color .15s;}
+  .tab:hover{color:var(--fg);}
+  .tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+  .quick-list{display:flex;flex-direction:column;gap:8px;margin-bottom:18px;}
+  .quick-item{background:rgba(143,163,192,.08);border-left:3px solid var(--accent);
+    padding:11px 14px;border-radius:0 10px 10px 0;font-size:14.5px;line-height:1.45;color:#cfe2ff;}
+  .moon-list{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;}
+  .moon-btn{background:rgba(79,195,255,.12);border:1px solid rgba(79,195,255,.35);
+    color:var(--fg);padding:7px 12px;border-radius:8px;font-size:13px;cursor:pointer;
+    transition:background .15s;font-weight:600;font-family:inherit;}
+  .moon-btn:hover{background:rgba(79,195,255,.25);}
+
+  #attract{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;
+    background:radial-gradient(circle at 50% 45%,rgba(10,20,40,.55),rgba(3,6,12,.94));
+    transition:opacity .6s;opacity:1;}
+  #attract.hidden{opacity:0;pointer-events:none;}
+  #attract h1{font-size:clamp(34px,7vw,68px);margin:0 0 14px;font-weight:800;letter-spacing:-.02em;}
+  #attract h1 span{color:var(--accent);}
+  #attract p{font-size:clamp(15px,2.2vw,20px);color:var(--dim);margin:0 0 38px;letter-spacing:.06em;}
+  #attract .pulse{font-size:14px;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);
+    animation:pulse 2.2s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:.35;}50%{opacity:1;}}
+
+  #loading{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;
+    align-items:center;justify-content:center;flex-direction:column;gap:18px;
+    transition:opacity .5s;}
+  #loading.hidden{opacity:0;pointer-events:none;}
+  .spinner{width:38px;height:38px;border:3px solid rgba(79,195,255,.2);
+    border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  #loading p{color:var(--dim);font-size:14px;letter-spacing:.14em;text-transform:uppercase;}
+  #texstatus{position:fixed;bottom:14px;right:16px;z-index:15;font-size:11px;
+    letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
+    background:rgba(8,14,28,.7);border:1px solid rgba(143,163,192,.2);
+    padding:6px 10px;border-radius:8px;opacity:0;transition:opacity .6s;pointer-events:none;}
+  #texstatus.show{opacity:.75;}
+
+  @media (max-width:600px){
+    .title{font-size:15px;top:16px;left:16px;} .subtitle{display:none;} #hint{display:none;}
+    .btn{padding:11px 12px;font-size:12px;min-width:0;}
+    #controls{gap:7px;bottom:14px;}
+    #panel{padding:26px 22px;} #panel h1{font-size:30px;}
+    .panel-thumb{width:52px;height:52px;}
+    #cards{padding:70px 16px 100px;}
+    .cards-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vignette"></div>
+<div id="cards">
+  <div class="cards-header">
+    <h2>Quick Facts</h2>
+    <p>Tap a world to explore</p>
+  </div>
+  <div class="cards-grid" id="cards-grid"></div>
+</div>
+
+<div id="hud">
+  <div class="title">Solar <span>System</span> Explorer</div>
+  <div class="subtitle">Tap a world to explore</div>
+  <div id="hint">Drag to orbit · WASD to fly · Scroll to zoom · Tap a planet</div>
+  <div id="controls">
+    <button class="btn primary" id="btnTour">▶ Tour</button>
+    <button class="btn" id="btnView">Cards</button>
+    <button class="btn" id="btnOrbits">Orbits: Simple</button>
+    <button class="btn" id="btnSpeed">Speed 1×</button>
+    <button class="btn" id="btnReset">⟲ Reset</button>
+  </div>
+</div>
+
+<aside id="panel">
+  <button id="close" aria-label="Close">×</button>
+  <div class="eyebrow" id="p-eyebrow">World</div>
+  <div class="panel-head">
+    <div class="panel-thumb" id="p-thumb-wrap"><img id="p-thumb" alt=""></div>
+    <div>
+      <h1 id="p-name">Earth</h1>
+      <div class="type" id="p-type">Terrestrial planet</div>
+    </div>
+  </div>
+  <div class="panel-tabs">
+    <button class="tab active" data-tab="details">Details</button>
+    <button class="tab" data-tab="quick">Quick Facts</button>
+  </div>
+  <div id="p-details">
+    <p class="description" id="p-description"></p>
+    <div class="size-compare">
+      <div class="size-head"><span>Size vs Earth</span><b id="p-size-text">1.0× Earth</b></div>
+      <div class="size-bar"><div class="size-fill" id="p-size-fill"></div></div>
+    </div>
+    <div class="section-title">Physical</div>
+    <div class="stats" id="p-stats-physical"></div>
+    <div class="section-title">Orbit & environment</div>
+    <div class="stats" id="p-stats-orbit"></div>
+    <div class="section-title" id="p-moons-title" style="display:none">Moons</div>
+    <div class="moon-list" id="p-moons-list" style="display:none"></div>
+    <div class="section-title">Exploration</div>
+    <div class="exploration" id="p-exploration"></div>
+    <div class="fact" id="p-fact"></div>
+  </div>
+  <div id="p-quick" style="display:none">
+    <div class="quick-list" id="p-quick-list"></div>
+  </div>
+  <button class="btn back" id="btnBack" style="width:100%">← Back to solar system</button>
+</aside>
+
+<div id="attract">
+  <h1>Explore the <span>Solar System</span></h1>
+  <p>Touch a planet to begin your journey</p>
+  <div class="pulse">Tap anywhere</div>
+</div>
+<div id="loading"><div class="spinner"></div><p>Building worlds…</p></div>
+<div id="texstatus"></div>
+
+<script type="importmap">
+{ "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============ CONFIG ============ */
+const TEXTURE_BASE = 'textures/';
+const SECONDS_PER_EARTH_YEAR = 16;
+const IDLE_RESET_MS = 75000;
+
+let orbitMode = 'simple';   // 'simple' | 'accurate'
+
+/* ============ NOISE ============ */
+function h3(x,y,z){ const n = Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453; return n-Math.floor(n); }
+function vnoise(x,y,z){
+  const xi=Math.floor(x), yi=Math.floor(y), zi=Math.floor(z);
+  const xf=x-xi, yf=y-yi, zf=z-zi;
+  const u=xf*xf*(3-2*xf), v=yf*yf*(3-2*yf), w=zf*zf*(3-2*zf);
+  const c000=h3(xi,yi,zi), c100=h3(xi+1,yi,zi);
+  const c010=h3(xi,yi+1,zi), c110=h3(xi+1,yi+1,zi);
+  const c001=h3(xi,yi,zi+1), c101=h3(xi+1,yi,zi+1);
+  const c011=h3(xi,yi+1,zi+1), c111=h3(xi+1,yi+1,zi+1);
+  const x00=c000+(c100-c000)*u, x10=c010+(c110-c010)*u;
+  const x01=c001+(c101-c001)*u, x11=c011+(c111-c011)*u;
+  const y0=x00+(x10-x00)*v, y1=x01+(x11-x01)*v;
+  return y0+(y1-y0)*w;
+}
+function fbm(x,y,z,oct=3){
+  let a=0.5,f=1,s=0,n=0;
+  for(let i=0;i<oct;i++){ s+=a*vnoise(x*f,y*f,z*f); n+=a; a*=0.5; f*=2; }
+  return s/n;
+}
+
+/* ============ ORBIT MATH ============ */
+function displayFromAU(au){
+  // Power-law map so outer planets aren't 100x off-screen.
+  // Earth (1 AU) = 5.5 units. Mercury 0.387 → 3.72. Pluto 39.48 → 26.7.
+  return 5.5 * Math.pow(au, 0.42);
+}
+function keplerPosition(a, e, M){
+  // Solve E - e·sin(E) = M by Newton–Raphson (converges fast for e < 0.9)
+  let E = M;
+  for(let i = 0; i < 6; i++){
+    const dE = (E - e*Math.sin(E) - M) / (1 - e*Math.cos(E));
+    E -= dE;
+    if(Math.abs(dE) < 1e-6) break;
+  }
+  const cosE = Math.cos(E), sinE = Math.sin(E);
+  return {
+    x: a * (cosE - e),
+    z: a * Math.sqrt(1 - e*e) * sinE
+  };
+}
+
+/* ============ TEXTURE HELPERS ============ */
+function makeCanvas(w,h){ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; }
+function ramp(stops){
+  return t=>{
+    t=Math.max(0,Math.min(1,t));
+    for(let i=0;i<stops.length-1;i++){
+      const a=stops[i], b=stops[i+1];
+      if(t>=a[0]&&t<=b[0]){
+        const k=(t-a[0])/((b[0]-a[0])||1);
+        return [a[1][0]+(b[1][0]-a[1][0])*k, a[1][1]+(b[1][1]-a[1][1])*k, a[1][2]+(b[1][2]-a[1][2])*k];
+      }
+    }
+    return stops[stops.length-1][1];
+  };
+}
+function planetTexture(w,h,rampFn,scale=2.4,oct=3,seed=0){
+  const c=makeCanvas(w,h), ctx=c.getContext('2d');
+  const img=ctx.createImageData(w,h), d=img.data;
+  for(let y=0;y<h;y++){
+    const v=(y+0.5)/h, theta=v*Math.PI, st=Math.sin(theta), ct=Math.cos(theta);
+    for(let x=0;x<w;x++){
+      const u=(x+0.5)/w, phi=u*Math.PI*2;
+      const sx=st*Math.cos(phi), sy=ct, sz=st*Math.sin(phi);
+      const n=fbm(sx*scale+seed, sy*scale+seed*1.7, sz*scale+seed*0.6, oct);
+      const col=rampFn(n);
+      const i=(y*w+x)*4;
+      d[i]=col[0]; d[i+1]=col[1]; d[i+2]=col[2]; d[i+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  return c;
+}
+function bandTexture(w,h,rampFn,bandFreq=9,seed=0){
+  const c=makeCanvas(w,h), ctx=c.getContext('2d');
+  const img=ctx.createImageData(w,h), d=img.data;
+  for(let y=0;y<h;y++){
+    const v=(y+0.5)/h, theta=v*Math.PI, st=Math.sin(theta), ct=Math.cos(theta);
+    for(let x=0;x<w;x++){
+      const u=(x+0.5)/w, phi=u*Math.PI*2;
+      const sx=st*Math.cos(phi), sy=ct, sz=st*Math.sin(phi);
+      const base=fbm(sx*0.35+seed, sy*bandFreq+seed, sz*0.35, 2);
+      const turb=fbm(sx*4+seed, sy*2, sz*4, 2)*0.18;
+      let n=base*0.85+turb; n=Math.max(0,Math.min(1,n));
+      const col=rampFn(n);
+      const i=(y*w+x)*4;
+      d[i]=col[0]; d[i+1]=col[1]; d[i+2]=col[2]; d[i+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  return c;
+}
+function earthTextures(){
+  const w=512,h=256, day=makeCanvas(w,h), night=makeCanvas(w,h);
+  const dctx=day.getContext('2d'), nctx=night.getContext('2d');
+  const dimg=dctx.createImageData(w,h), nimg=nctx.createImageData(w,h);
+  const dd=dimg.data, nd=nimg.data;
+  for(let y=0;y<h;y++){
+    const v=(y+0.5)/h, theta=v*Math.PI, st=Math.sin(theta), ct=Math.cos(theta);
+    for(let x=0;x<w;x++){
+      const u=(x+0.5)/w, phi=u*Math.PI*2;
+      const sx=st*Math.cos(phi), sy=ct, sz=st*Math.sin(phi);
+      const n=fbm(sx*2.2,sy*2.2,sz*2.2,4);
+      const isLand=n>0.52;
+      let r,g,b;
+      if(isLand){ const t=(n-0.52)/0.48; r=45+t*95; g=90+t*55; b=40+t*30; }
+      else{ const t=n/0.52; r=8+t*22; g=30+t*55; b=80+t*80; }
+      const cap=Math.max(0,(Math.abs(sy)-0.80)/0.20);
+      if(cap>0){ r=r+(240-r)*cap; g=g+(248-g)*cap; b=b+(255-b)*cap; }
+      const i=(y*w+x)*4;
+      dd[i]=r; dd[i+1]=g; dd[i+2]=b; dd[i+3]=255;
+      let nl=0;
+      if(isLand&&Math.abs(sy)<0.72){
+        const city=fbm(sx*11+5,sy*11,sz*11+3,2);
+        if(city>0.70) nl=Math.min(1,(city-0.70)*8);
+      }
+      nd[i]=255*nl; nd[i+1]=220*nl; nd[i+2]=130*nl; nd[i+3]=255;
+    }
+  }
+  dctx.putImageData(dimg,0,0); nctx.putImageData(nimg,0,0);
+  return { day, night };
+}
+function cloudTexture(){
+  const w=512,h=256, c=makeCanvas(w,h), ctx=c.getContext('2d');
+  const img=ctx.createImageData(w,h), d=img.data;
+  for(let y=0;y<h;y++){
+    const v=(y+0.5)/h, theta=v*Math.PI, st=Math.sin(theta), ct=Math.cos(theta);
+    for(let x=0;x<w;x++){
+      const u=(x+0.5)/w, phi=u*Math.PI*2;
+      const sx=st*Math.cos(phi), sy=ct, sz=st*Math.sin(phi);
+      const n=fbm(sx*3.4+2,sy*3.4,sz*3.4+1,3);
+      const a=Math.max(0,Math.min(1,(n-0.42)*3.2));
+      const i=(y*w+x)*4;
+      d[i]=255; d[i+1]=255; d[i+2]=255; d[i+3]=a*255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  return c;
+}
+function moonTexture(){
+  const w=384,h=192;
+  const c=planetTexture(w,h,ramp([[0,[70,70,72]],[0.5,[130,130,132]],[1,[200,200,202]]]),3.2,3,7);
+  const ctx=c.getContext('2d');
+  for(let i=0;i<60;i++){
+    const x=Math.random()*w, y=Math.random()*h, r=2+Math.random()*9;
+    const g=ctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,'rgba(40,40,44,0.55)');
+    g.addColorStop(0.7,'rgba(60,60,64,0.25)');
+    g.addColorStop(1,'rgba(120,120,124,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  }
+  return c;
+}
+function sunTexture(){
+  const w=512,h=256, c=makeCanvas(w,h), ctx=c.getContext('2d');
+  const img=ctx.createImageData(w,h), d=img.data;
+  for(let y=0;y<h;y++){
+    const v=(y+0.5)/h, theta=v*Math.PI, st=Math.sin(theta), ct=Math.cos(theta);
+    for(let x=0;x<w;x++){
+      const u=(x+0.5)/w, phi=u*Math.PI*2;
+      const sx=st*Math.cos(phi), sy=ct, sz=st*Math.sin(phi);
+      const n=fbm(sx*4,sy*4,sz*4,4);
+      const g=200+n*55;
+      const i=(y*w+x)*4;
+      d[i]=255; d[i+1]=g; d[i+2]=40+n*60; d[i+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  return c;
+}
+function ringTexture(){
+  const w=512,h=4, c=makeCanvas(w,h), ctx=c.getContext('2d');
+  const img=ctx.createImageData(w,h), d=img.data;
+  for(let x=0;x<w;x++){
+    const t=x/w;
+    let v=0.55+0.22*Math.sin(t*40)+0.14*Math.sin(t*97+2)+0.09*Math.sin(t*13);
+    v=Math.max(0,Math.min(1,v));
+    let a=v*(0.72+0.28*Math.sin(t*Math.PI*2*7));
+    a=Math.max(0,Math.min(0.95,a));
+    for(let y=0;y<h;y++){
+      const i=(y*w+x)*4;
+      d[i]=232; d[i+1]=216; d[i+2]=186; d[i+3]=a*255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  return c;
+}
+function glowTexture(){
+  const s=256, c=makeCanvas(s,s), ctx=c.getContext('2d');
+  const g=ctx.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+  g.addColorStop(0,'rgba(255,230,160,0.9)');
+  g.addColorStop(0.25,'rgba(255,180,80,0.45)');
+  g.addColorStop(0.55,'rgba(255,140,50,0.12)');
+  g.addColorStop(1,'rgba(255,120,40,0)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,s,s);
+  return c;
+}
+
+/* ============ THREE SETUP ============ */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05070f);
+
+const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 2000);
+camera.position.set(0, 20, 46);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.minDistance = 3;
+controls.maxDistance = 300;
+controls.rotateSpeed = 0.55;
+controls.zoomSpeed = 0.8;
+controls.enablePan = false;
+controls.target.set(0, 0, 0);
+
+const sunLight = new THREE.PointLight(0xfff2dd, 3.4, 0, 0);
+scene.add(sunLight);
+scene.add(new THREE.AmbientLight(0x3a4a6a, 0.55));
+
+(function stars(){
+  const N=6500, pos=new Float32Array(N*3), col=new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    const r=320+Math.random()*520, th=Math.acos(2*Math.random()-1), ph=Math.random()*Math.PI*2;
+    pos[i*3]=r*Math.sin(th)*Math.cos(ph);
+    pos[i*3+1]=r*Math.cos(th);
+    pos[i*3+2]=r*Math.sin(th)*Math.sin(ph);
+    const t=Math.random();
+    const c = t<0.75?[0.85,0.9,1]:t<0.93?[1,0.95,0.82]:[1,0.82,0.7];
+    col[i*3]=c[0]; col[i*3+1]=c[1]; col[i*3+2]=c[2];
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col,3));
+  const mat=new THREE.PointsMaterial({ size:1.6, sizeAttenuation:true, vertexColors:true,
+    transparent:true, opacity:0.95, depthWrite:false });
+  scene.add(new THREE.Points(geo, mat));
+})();
+
+/* ============ BELTS ============ */
+function makeBelt(auMin, auMax, count, color, thickness){
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  for(let i = 0; i < count; i++){
+    const au = auMin + Math.random() * (auMax - auMin);
+    const r = displayFromAU(au);
+    const a = Math.random() * Math.PI * 2;
+    const y = (Math.random() - 0.5) * thickness;
+    pos[i*3]   = Math.cos(a) * r;
+    pos[i*3+1] = y;
+    pos[i*3+2] = Math.sin(a) * r;
+    col[i*3]   = color[0] + (Math.random() - 0.5) * 0.12;
+    col[i*3+1] = color[1] + (Math.random() - 0.5) * 0.12;
+    col[i*3+2] = color[2] + (Math.random() - 0.5) * 0.12;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.16, sizeAttenuation: true, vertexColors: true,
+    transparent: true, opacity: 0.85, depthWrite: false
+  });
+  return new THREE.Points(geo, mat);
+}
+function buildBelts(){
+  // Asteroid belt: 2.2–3.2 AU
+  scene.add(makeBelt(2.2, 3.2, 2400, [0.72, 0.66, 0.56], 0.55));
+  // Kuiper belt: 30–50 AU
+  scene.add(makeBelt(30, 50, 3600, [0.55, 0.62, 0.80], 1.4));
+}
+
+/* ============ BODIES ============ */
+const BODIES = [
+  { id:'sun', name:'Sun', type:'Star · G-type main sequence', color:'#ffcc55',
+    displayRadius:2.6, orbitRadius:0, period:0, spin:0.02, diameterKm:1392700,
+    stats:[['Diameter','1,392,700 km'],['Surface temperature','5,500 °C'],['Core temperature','15 million °C'],
+      ['Mass','1.989 × 10³⁰ kg'],['Gravity','274 m/s²'],['Composition','Hydrogen 73%, helium 25%'],
+      ['Rotation','25 days (equator)'],['Age','4.6 billion years']],
+    orbitStats:[['Location','Centre of the solar system'],['Mass share','99.86% of the system']],
+    exploration:'Parker Solar Probe (2018–present)',
+    description:'The Sun is a G-type main-sequence star at the centre of the solar system. It fuses about 600 million tonnes of hydrogen into helium every second, releasing the energy that lights and warms every planet.',
+    fact:'The Sun holds 99.86% of the mass in the solar system — everything else is essentially leftover dust.' },
+
+  { id:'mercury', name:'Mercury', type:'Terrestrial planet', color:'#a8a29a',
+    displayRadius:0.28, orbitRadius:3.6, period:0.241, spin:0.15, diameterKm:4879,
+    au:0.387, ecc:0.206,
+    stats:[['Diameter','4,879 km'],['Gravity','3.70 m/s²'],['Temperature','−173 to 427 °C'],
+      ['Mass','3.30 × 10²³ kg'],['Composition','Rock and metal'],['Atmosphere','Trace (sodium, helium)']],
+    orbitStats:[['Distance from Sun','0.39 AU'],['Orbital speed','47.4 km/s'],['Year','88 Earth days'],
+      ['Day length','59 Earth days'],['Moons','0'],['Eccentricity','0.206']],
+    exploration:'MESSENGER (2011–2015); BepiColombo arrives 2026',
+    description:'Mercury is the smallest planet and the closest to the Sun. Its cratered surface and lack of a real atmosphere mean it swings between blistering days and freezing nights.',
+    fact:'A day on Mercury is longer than its year — it orbits the Sun faster than it spins.' },
+
+  { id:'venus', name:'Venus', type:'Terrestrial planet', color:'#e6c27a',
+    displayRadius:0.45, orbitRadius:4.7, period:0.615, spin:-0.08, diameterKm:12104,
+    au:0.723, ecc:0.007,
+    stats:[['Diameter','12,104 km'],['Gravity','8.87 m/s²'],['Surface temperature','465 °C'],
+      ['Mass','4.87 × 10²⁴ kg'],['Composition','Rock and metal'],['Atmosphere','Carbon dioxide 96%, nitrogen 3.5%']],
+    orbitStats:[['Distance from Sun','0.72 AU'],['Orbital speed','35.0 km/s'],['Year','225 Earth days'],
+      ['Day length','243 Earth days (retrograde)'],['Moons','0'],['Eccentricity','0.007']],
+    exploration:'Venera 7 (1970); Akatsuki (2015–present)',
+    description:'Venus is Earth’s near twin in size, but a thick carbon-dioxide atmosphere traps heat in a runaway greenhouse effect. Its clouds are made of sulfuric acid and its surface pressure is about 92 times Earth’s.',
+    fact:'Venus spins backwards, and its runaway greenhouse effect makes it the hottest planet in the solar system.' },
+
+  { id:'earth', name:'Earth', type:'Terrestrial planet · Home', color:'#4a90d9',
+    displayRadius:0.5, orbitRadius:5.5, period:1.0, spin:0.6, diameterKm:12742,
+    au:1.000, ecc:0.017,
+    stats:[['Diameter','12,742 km'],['Gravity','9.81 m/s²'],['Average temperature','15 °C'],
+      ['Mass','5.97 × 10²⁴ kg'],['Composition','Rock and metal, liquid water'],['Atmosphere','Nitrogen 78%, oxygen 21%']],
+    orbitStats:[['Distance from Sun','1.00 AU'],['Orbital speed','29.8 km/s'],['Year','365.25 days'],
+      ['Day length','24 hours'],['Moons','1'],['Eccentricity','0.017']],
+    exploration:'Home to about 8 billion people',
+    description:'Earth is the only world known to support life. Liquid water covers about 71% of its surface, and a magnetic field shields it from much of the solar wind.',
+    fact:'71% of Earth is covered in ocean — and it’s the only world we know of with life.' },
+
+  { id:'moon', name:'Moon', type:'Natural satellite of Earth', color:'#c8c8cc',
+    displayRadius:0.16, orbitRadius:1.15, period:0.0748, spin:0.1, parent:'earth', diameterKm:3475,
+    stats:[['Diameter','3,475 km'],['Gravity','1.62 m/s²'],['Temperature','−173 to 127 °C'],
+      ['Mass','7.35 × 10²² kg'],['Composition','Rock and metal'],['Atmosphere','Essentially none']],
+    orbitStats:[['Parent planet','Earth'],['Distance from Earth','384,400 km'],['Orbit period','27.3 days'],
+      ['Day length','27.3 Earth days']],
+    exploration:'Apollo 11 (1969); Artemis programme',
+    description:'The Moon is Earth’s only natural satellite and the fifth-largest moon in the solar system. It is tidally locked, so the same side always faces Earth.',
+    fact:'The Moon is drifting away from Earth by about 3.8 cm every year.' },
+
+  { id:'mars', name:'Mars', type:'Terrestrial planet', color:'#c1440e',
+    displayRadius:0.36, orbitRadius:6.7, period:1.881, spin:0.55, diameterKm:6779,
+    au:1.524, ecc:0.093,
+    stats:[['Diameter','6,779 km'],['Gravity','3.71 m/s²'],['Average temperature','−63 °C'],
+      ['Mass','6.42 × 10²³ kg'],['Composition','Rock and metal'],['Atmosphere','Carbon dioxide 95%']],
+    orbitStats:[['Distance from Sun','1.52 AU'],['Orbital speed','24.1 km/s'],['Year','687 Earth days'],
+      ['Day length','24.6 hours'],['Moons','2'],['Eccentricity','0.093']],
+    exploration:'Perseverance (2021–present); Curiosity (2012–present)',
+    description:'Mars is a cold desert world with a thin atmosphere and iron-oxide dust that gives it a red colour. It has the largest volcano and one of the largest canyons in the solar system.',
+    fact:'Mars is home to Olympus Mons — the tallest volcano in the solar system, roughly 22 km high.' },
+
+  { id:'phobos', name:'Phobos', type:'Moon of Mars', color:'#8a7b6b',
+    displayRadius:0.08, orbitRadius:0.9, period:0.09, spin:0.1, parent:'mars', diameterKm:22.2,
+    stats:[['Diameter','22.2 km'],['Gravity','0.0057 m/s²'],['Composition','Carbon-rich rock and ice']],
+    orbitStats:[['Parent planet','Mars'],['Distance from Mars','9,376 km'],['Orbit period','7.65 hours']],
+    exploration:'Imaged by Mars rovers; ESA Mars Express flybys',
+    description:'Phobos is the larger and inner of Mars’s two moons. It orbits so close to Mars that it rises in the west and sets in the east, twice a day.',
+    fact:'Phobos is spiralling toward Mars and will crash into it — or break apart into a ring — in about 50 million years.' },
+
+  { id:'deimos', name:'Deimos', type:'Moon of Mars', color:'#9a8b7b',
+    displayRadius:0.06, orbitRadius:1.3, period:0.15, spin:0.1, parent:'mars', diameterKm:12.4,
+    stats:[['Diameter','12.4 km'],['Gravity','0.003 m/s²'],['Composition','Carbon-rich rock and ice']],
+    orbitStats:[['Parent planet','Mars'],['Distance from Mars','23,460 km'],['Orbit period','30.3 hours']],
+    exploration:'Imaged by Mars rovers and orbiters',
+    description:'Deimos is the smaller and outer of Mars’s two moons. Its surface is smoother than Phobos, with fewer large craters.',
+    fact:'Deimos is so small that its gravity is about 1/2500th of Earth’s — you could almost jump off it into space.' },
+
+  { id:'jupiter', name:'Jupiter', type:'Gas giant', color:'#d8b98a',
+    displayRadius:1.5, orbitRadius:11.5, period:11.86, spin:1.2, diameterKm:139820,
+    au:5.203, ecc:0.049,
+    stats:[['Diameter','139,820 km'],['Gravity','24.79 m/s²'],['Cloud-top temperature','−108 °C'],
+      ['Mass','1.90 × 10²⁷ kg'],['Composition','Hydrogen and helium'],['Atmosphere','Hydrogen 90%, helium 10%']],
+    orbitStats:[['Distance from Sun','5.20 AU'],['Orbital speed','13.1 km/s'],['Year','11.9 Earth years'],
+      ['Day length','9.9 hours'],['Moons','95+'],['Eccentricity','0.049']],
+    exploration:'Juno (2016–present); Galileo (1995–2003)',
+    description:'Jupiter is the largest planet — more massive than all the other planets combined. Its Great Red Spot is a giant storm, and it has a faint ring system and dozens of moons.',
+    fact:'The Great Red Spot is a storm larger than Earth that has been raging for centuries.' },
+
+  { id:'io', name:'Io', type:'Moon of Jupiter', color:'#e8d066',
+    displayRadius:0.15, orbitRadius:3.0, period:0.11, spin:0.1, parent:'jupiter', diameterKm:3643,
+    stats:[['Diameter','3,643 km'],['Gravity','1.80 m/s²'],['Temperature','−143 to 1,700 °C'],
+      ['Composition','Rock with sulfur surface']],
+    orbitStats:[['Parent planet','Jupiter'],['Distance from Jupiter','421,700 km'],['Orbit period','1.77 days']],
+    exploration:'Galileo, Voyager, Juno — and upcoming Europa Clipper',
+    description:'Io is the most volcanically active body in the solar system. Tidal heating from Jupiter drives hundreds of active volcanoes across its surface.',
+    fact:'Io has over 400 active volcanoes — it’s constantly being resurfaced by lava.' },
+
+  { id:'europa', name:'Europa', type:'Moon of Jupiter', color:'#d8d0a8',
+    displayRadius:0.14, orbitRadius:3.7, period:0.18, spin:0.1, parent:'jupiter', diameterKm:3122,
+    stats:[['Diameter','3,122 km'],['Gravity','1.31 m/s²'],['Temperature','−160 °C (surface)'],
+      ['Composition','Rock with water-ice crust']],
+    orbitStats:[['Parent planet','Jupiter'],['Distance from Jupiter','671,000 km'],['Orbit period','3.55 days']],
+    exploration:'Europa Clipper (arrives 2030)',
+    description:'Europa is a smooth ice-covered moon — possibly hiding a global liquid ocean beneath its crust. It’s one of the best places to look for extraterrestrial life.',
+    fact:'Europa’s ocean may hold twice as much water as all of Earth’s oceans combined.' },
+
+  { id:'ganymede', name:'Ganymede', type:'Moon of Jupiter', color:'#a8a090',
+    displayRadius:0.22, orbitRadius:4.5, period:0.25, spin:0.1, parent:'jupiter', diameterKm:5268,
+    stats:[['Diameter','5,268 km'],['Gravity','1.43 m/s²'],['Temperature','−163 °C'],
+      ['Composition','Rock and water ice']],
+    orbitStats:[['Parent planet','Jupiter'],['Distance from Jupiter','1,070,400 km'],['Orbit period','7.15 days']],
+    exploration:'JUICE (arrives 2031)',
+    description:'Ganymede is the largest moon in the solar system — bigger than the planet Mercury. It is the only moon known to have its own magnetic field.',
+    fact:'Ganymede is bigger than Mercury, and has more water than all of Earth’s oceans combined.' },
+
+  { id:'callisto', name:'Callisto', type:'Moon of Jupiter', color:'#6a625a',
+    displayRadius:0.20, orbitRadius:5.3, period:0.32, spin:0.1, parent:'jupiter', diameterKm:4821,
+    stats:[['Diameter','4,821 km'],['Gravity','1.24 m/s²'],['Temperature','−139 °C'],
+      ['Composition','Equal mix of rock and ice']],
+    orbitStats:[['Parent planet','Jupiter'],['Distance from Jupiter','1,882,700 km'],['Orbit period','16.7 days']],
+    exploration:'Galileo, Voyager, Juno',
+    description:'Callisto has the oldest, most heavily cratered surface in the solar system — essentially unchanged for 4 billion years.',
+    fact:'Callisto’s surface is so heavily cratered that it never reaches a plateau — it just keeps getting more battered.' },
+
+  { id:'saturn', name:'Saturn', type:'Gas giant · Ringed', color:'#e6d3a3',
+    displayRadius:1.3, orbitRadius:15.3, period:29.46, spin:1.1, rings:true, diameterKm:116460,
+    au:9.537, ecc:0.057,
+    stats:[['Diameter','116,460 km'],['Gravity','10.44 m/s²'],['Cloud-top temperature','−138 °C'],
+      ['Mass','5.68 × 10²⁶ kg'],['Composition','Hydrogen and helium'],['Atmosphere','Hydrogen 96%, helium 3%']],
+    orbitStats:[['Distance from Sun','9.58 AU'],['Orbital speed','9.7 km/s'],['Year','29.5 Earth years'],
+      ['Day length','10.7 hours'],['Moons','146+'],['Eccentricity','0.057']],
+    exploration:'Cassini–Huygens (2004–2017)',
+    description:'Saturn is famous for its bright ring system, made mostly of water ice and rock. It is the least dense planet — less dense than water — and has a huge family of moons.',
+    fact:'Saturn is less dense than water — if you could find a big enough ocean, it would float.' },
+
+  { id:'titan', name:'Titan', type:'Moon of Saturn', color:'#e0a84a',
+    displayRadius:0.22, orbitRadius:3.0, period:0.28, spin:0.1, parent:'saturn', diameterKm:5150,
+    stats:[['Diameter','5,150 km'],['Gravity','1.35 m/s²'],['Temperature','−179 °C'],
+      ['Composition','Rock and water ice'],['Atmosphere','Nitrogen 95%, methane 5%']],
+    orbitStats:[['Parent planet','Saturn'],['Distance from Saturn','1,221,870 km'],['Orbit period','15.9 days']],
+    exploration:'Cassini–Huygens (2005); Dragonfly (arrives 2034)',
+    description:'Titan is Saturn’s largest moon and the only moon in the solar system with a substantial atmosphere. It has lakes and rivers of liquid methane and ethane on its surface.',
+    fact:'Titan is the only other world known to have stable liquid on its surface — lakes of methane and ethane.' },
+
+  { id:'uranus', name:'Uranus', type:'Ice giant', color:'#a6e0e8',
+    displayRadius:0.85, orbitRadius:20.8, period:84.01, spin:-0.7, tilt:1.71, diameterKm:50724,
+    au:19.19, ecc:0.046,
+    stats:[['Diameter','50,724 km'],['Gravity','8.87 m/s²'],['Temperature','−195 °C'],
+      ['Mass','8.68 × 10²⁵ kg'],['Composition','Hydrogen, helium, methane ices'],
+      ['Atmosphere','Hydrogen 83%, helium 15%, methane 2%']],
+    orbitStats:[['Distance from Sun','19.2 AU'],['Orbital speed','6.8 km/s'],['Year','84 Earth years'],
+      ['Day length','17.2 hours'],['Moons','28'],['Eccentricity','0.046']],
+    exploration:'Voyager 2 (1986 flyby)',
+    description:'Uranus is an ice giant that rotates on its side, likely after an ancient collision. Methane in its atmosphere absorbs red light, giving the planet its pale blue-green colour.',
+    fact:'Uranus rolls around the Sun on its side — its axial tilt is about 98 degrees.' },
+
+  { id:'miranda', name:'Miranda', type:'Moon of Uranus', color:'#b0b8c0',
+    displayRadius:0.06, orbitRadius:1.1, period:0.12, spin:0.1, parent:'uranus', diameterKm:471,
+    stats:[['Diameter','471 km'],['Gravity','0.079 m/s²'],['Temperature','−187 °C'],
+      ['Composition','Water ice and rock']],
+    orbitStats:[['Parent planet','Uranus'],['Distance from Uranus','129,390 km'],['Orbit period','1.41 days']],
+    exploration:'Voyager 2 (1986 flyby)',
+    description:'Miranda has one of the most bizarre landscapes in the solar system — a patchwork of terrain that looks like it was assembled from spare parts.',
+    fact:'Miranda has Verona Rupes — a cliff up to 20 km high, the tallest known cliff in the solar system.' },
+
+  { id:'ariel', name:'Ariel', type:'Moon of Uranus', color:'#c0c0c8',
+    displayRadius:0.08, orbitRadius:1.3, period:0.16, spin:0.1, parent:'uranus', diameterKm:1158,
+    stats:[['Diameter','1,158 km'],['Gravity','0.27 m/s²'],['Temperature','−213 °C'],
+      ['Composition','Water ice and rock']],
+    orbitStats:[['Parent planet','Uranus'],['Distance from Uranus','190,900 km'],['Orbit period','2.52 days']],
+    exploration:'Voyager 2 (1986 flyby)',
+    description:'Ariel is the brightest of Uranus’s moons. Its surface shows extensive canyon systems — likely carved by ancient flooding — and it has surprisingly few large craters.',
+    fact:'Ariel has the youngest surface of Uranus’s moons — relatively few craters, meaning it was resurfaced recently.' },
+
+  { id:'umbriel', name:'Umbriel', type:'Moon of Uranus', color:'#707078',
+    displayRadius:0.08, orbitRadius:1.5, period:0.20, spin:0.1, parent:'uranus', diameterKm:1169,
+    stats:[['Diameter','1,169 km'],['Gravity','0.23 m/s²'],['Temperature','−198 °C'],
+      ['Composition','Water ice and rock']],
+    orbitStats:[['Parent planet','Uranus'],['Distance from Uranus','266,000 km'],['Orbit period','4.14 days']],
+    exploration:'Voyager 2 (1986 flyby)',
+    description:'Umbriel is the darkest of Uranus’s moons and the most heavily cratered. Its old, battered surface has been essentially unchanged since the solar system formed.',
+    fact:'Umbriel has a mysterious bright ring on its surface called Wunda — still unexplained.' },
+
+  { id:'titania', name:'Titania', type:'Moon of Uranus', color:'#b8b0a8',
+    displayRadius:0.10, orbitRadius:1.7, period:0.25, spin:0.1, parent:'uranus', diameterKm:1578,
+    stats:[['Diameter','1,578 km'],['Gravity','0.38 m/s²'],['Temperature','−203 °C'],
+      ['Composition','Water ice and rock']],
+    orbitStats:[['Parent planet','Uranus'],['Distance from Uranus','436,300 km'],['Orbit period','8.71 days']],
+    exploration:'Voyager 2 (1986 flyby)',
+    description:'Titania is Uranus’s largest moon. It has huge canyon systems — up to 1,600 km long — that dwarf Earth’s Grand Canyon.',
+    fact:'Titania’s canyons stretch up to 1,600 km — about the width of Australia — and may have formed when the moon’s interior froze and cracked.' },
+
+  { id:'oberon', name:'Oberon', type:'Moon of Uranus', color:'#908880',
+    displayRadius:0.09, orbitRadius:1.9, period:0.30, spin:0.1, parent:'uranus', diameterKm:1523,
+    stats:[['Diameter','1,523 km'],['Gravity','0.35 m/s²'],['Temperature','−198 °C'],
+      ['Composition','Water ice and rock']],
+    orbitStats:[['Parent planet','Uranus'],['Distance from Uranus','583,500 km'],['Orbit period','13.46 days']],
+    exploration:'Voyager 2 (1986 flyby)',
+    description:'Oberon is the outermost major moon of Uranus. Its ancient, cratered surface has dark patches that remain unexplained.',
+    fact:'Oberon’s dark patches may be organic-rich material — like the stuff found on comets.' },
+
+  { id:'neptune', name:'Neptune', type:'Ice giant', color:'#3b5fd9',
+    displayRadius:0.82, orbitRadius:25.5, period:164.8, spin:0.7, diameterKm:49244,
+    au:30.07, ecc:0.010,
+    stats:[['Diameter','49,244 km'],['Gravity','11.15 m/s²'],['Temperature','−201 °C'],
+      ['Mass','1.02 × 10²⁶ kg'],['Composition','Hydrogen, helium, methane ices'],
+      ['Atmosphere','Hydrogen 80%, helium 19%, methane 1.5%']],
+    orbitStats:[['Distance from Sun','30.1 AU'],['Orbital speed','5.4 km/s'],['Year','165 Earth years'],
+      ['Day length','16.1 hours'],['Moons','16'],['Eccentricity','0.010']],
+    exploration:'Voyager 2 (1989 flyby)',
+    description:'Neptune is the most distant planet and the windiest, with storms that can reach supersonic speeds. It was discovered in 1846 through mathematical predictions before being observed.',
+    fact:'Neptune has the fastest winds in the solar system — over 2,100 km/h.' },
+
+  { id:'proteus', name:'Proteus', type:'Moon of Neptune', color:'#606068',
+    displayRadius:0.05, orbitRadius:1.0, period:0.10, spin:0.1, parent:'neptune', diameterKm:420,
+    stats:[['Diameter','420 km'],['Gravity','0.023 m/s²'],['Temperature','−220 °C'],
+      ['Composition','Dark rock and ice']],
+    orbitStats:[['Parent planet','Neptune'],['Distance from Neptune','117,647 km'],['Orbit period','1.12 days']],
+    exploration:'Voyager 2 (1989 flyby)',
+    description:'Proteus is Neptune’s second-largest moon. It is very dark — almost as dark as soot — and has an irregular, non-spherical shape despite being fairly large.',
+    fact:'Proteus is as dark as a lump of coal — reflecting only 6–10% of the light that hits it.' },
+
+  { id:'triton', name:'Triton', type:'Moon of Neptune', color:'#d8c8b0',
+    displayRadius:0.12, orbitRadius:2.5, period:0.22, spin:0.1, parent:'neptune', diameterKm:2707,
+    stats:[['Diameter','2,707 km'],['Gravity','0.78 m/s²'],['Temperature','−235 °C'],
+      ['Composition','Rock and nitrogen ice']],
+    orbitStats:[['Parent planet','Neptune'],['Distance from Neptune','354,759 km'],['Orbit period','5.88 days (retrograde)']],
+    exploration:'Voyager 2 (1989 flyby)',
+    description:'Triton is Neptune’s largest moon — and the only large moon in the solar system that orbits backwards (retrograde). It is probably a captured Kuiper Belt object.',
+    fact:'Triton orbits Neptune backwards and is slowly spiralling inward — it may one day be torn apart into a ring.' },
+
+  { id:'pluto', name:'Pluto', type:'Dwarf planet · Trans-Neptunian', color:'#bfa58a',
+    displayRadius:0.22, orbitRadius:28.8, period:247.9, spin:0.1, diameterKm:2377,
+    au:39.48, ecc:0.249,
+    stats:[['Diameter','2,377 km'],['Gravity','0.62 m/s²'],['Temperature','−229 °C'],
+      ['Mass','1.30 × 10²² kg'],['Composition','Ice and rock'],['Atmosphere','Thin nitrogen, methane']],
+    orbitStats:[['Distance from Sun','39.5 AU (average)'],['Orbital speed','4.7 km/s'],['Year','248 Earth years'],
+      ['Day length','6.4 Earth days'],['Moons','5'],['Eccentricity','0.249']],
+    exploration:'New Horizons (2015 flyby)',
+    description:'Pluto is a dwarf planet in the Kuiper Belt. NASA’s New Horizons flyby in 2015 revealed a complex world of nitrogen ice plains, water-ice mountains, and a hazy atmosphere.',
+    fact:'Pluto was reclassified as a dwarf planet in 2006 — but it still has five known moons.' },
+
+  { id:'charon', name:'Charon', type:'Moon of Pluto', color:'#b0a090',
+    displayRadius:0.08, orbitRadius:0.7, period:0.18, spin:0.1, parent:'pluto', diameterKm:1212,
+    stats:[['Diameter','1,212 km'],['Gravity','0.29 m/s²'],['Temperature','−220 °C'],
+      ['Composition','Water ice and rock']],
+    orbitStats:[['Parent body','Pluto'],['Distance from Pluto','19,591 km'],['Orbit period','6.39 days']],
+    exploration:'New Horizons (2015 flyby)',
+    description:'Charon is Pluto’s largest moon — half the size of Pluto itself. The two worlds orbit a common centre, almost like a double planet.',
+    fact:'Charon and Pluto are tidally locked to each other — they always show each other the same face.' }
+];
+
+const TOUR_BODIES = BODIES.filter(d => !d.parent || d.id === 'moon');
+
+/* ============ THUMBS & QUICK FACTS ============ */
+const THUMBS = {
+  mercury:'https://i.ibb.co/YBTNz0qk/pia15162-mercury-basins-messenger-16x9-1.jpg',
+  venus:'https://i.ibb.co/NnxWjk4P/venus-mariner-10-pia23791-fig2-16x9-1.jpg',
+  earth:'https://i.ibb.co/0VjmwBZF/blue-marble-apollo-17-16x9-1.jpg',
+  mars:'https://i.ibb.co/Zz30nGsn/mars-full-globe-16x9-1.jpg',
+  jupiter:'https://i.ibb.co/XkjRZbvH/jupiter-marble-pia22946-16x9-1.jpg',
+  saturn:'https://i.ibb.co/QFBPK855/saturn-farewell-pia21345-sse-banner-1920x640-1.jpg',
+  uranus:'https://i.ibb.co/pBGrrs68/uranus-pia18182-16x9-1.jpg',
+  neptune:'https://i.ibb.co/7dcXZtvM/pia01492-neptune-full-disk-16x9-1.jpg',
+  pluto:'https://i.ibb.co/GvsM7WSN/pluto-new-horizons-pia20291-16x9-1.jpg'
+};
+
+const QUICK_FACTS = {
+  sun:['A giant ball of burning gas — mostly hydrogen and helium','So big that 1.3 million Earths could fit inside',
+    'Its light takes 8 minutes to reach Earth','More than 4.6 billion years old'],
+  mercury:['Daytime: 430°C, nighttime: −180°C','Smallest planet in the solar system','Closest to the Sun',
+    'One day = 59 Earth days','Surface full of craters like our Moon','No moons'],
+  venus:['Hottest planet: 475°C (even hotter than Mercury!)','Rotates backwards compared to other planets',
+    'One day is LONGER than one year','Atmosphere is toxic sulfuric acid',
+    'Brightest object in the sky after the Sun and Moon','Called Earth’s “sister planet”'],
+  earth:['Only planet known to have life!','71% covered in water','1 moon (just called “The Moon”)',
+    '24 hours in a day','365 days in a year','Atmosphere protects us from radiation'],
+  moon:['Earth’s only natural satellite','Same side always faces Earth (tidally locked)',
+    'Apollo astronauts’ footprints are still there','Drifting away from Earth about 3.8 cm per year'],
+  mars:['The Red Planet (iron oxide = rust)','Tallest volcano: Olympus Mons (22 km high!)',
+    'Has polar ice caps like Earth','2 moons: Phobos & Deimos',
+    'Robots and rovers are exploring it right now','Humans plan to visit in the 2030s'],
+  phobos:['Named after the Greek god of fear','Rises in the west, sets in the east — twice a day',
+    'Spiralling inward — will crash into Mars in ~50 million years','Lumpy, heavily cratered potato shape'],
+  deimos:['Named after the Greek god of dread','Smallest known moon of Mars',
+    'So small you could almost jump off it','Smoother surface than Phobos'],
+  jupiter:['LARGEST planet — 1,300 Earths fit inside!','Great Red Spot: storm bigger than Earth for 300+ years',
+    '95 known moons — like a mini solar system','Strongest magnetic field of all the planets',
+    'Made of gas — no solid surface','Has faint rings'],
+  io:['Most volcanically active body in the solar system','Over 400 active volcanoes!',
+    'Colourful surface from sulfur compounds','One of Jupiter’s 4 Galilean moons'],
+  europa:['Ice-covered — may have liquid ocean beneath','One of the best places to look for life',
+    'One of Jupiter’s 4 Galilean moons','Surface covered in cracks'],
+  ganymede:['LARGEST moon in the solar system','Bigger than the planet Mercury!',
+    'Only moon known to have its own magnetic field','One of Jupiter’s 4 Galilean moons'],
+  callisto:['Most heavily cratered object in the solar system','Surface about 4 billion years old',
+    'One of Jupiter’s 4 Galilean moons','Composed of rock and ice'],
+  saturn:['Famous for beautiful rings made of ice and rock','Would float in water — less dense than water!',
+    '146 known moons — the most in the solar system','2nd largest planet','Winds up to 1,800 km/h','One day = only 10.7 hours'],
+  titan:['Saturn’s largest moon — bigger than Mercury','Thick nitrogen atmosphere','Lakes of liquid methane and ethane',
+    'Only moon with a substantial atmosphere'],
+  uranus:['Rotates SIDEWAYS — rolls around the Sun like a ball','Ice giant: −224°C (coldest atmosphere!)',
+    'Blue-green colour from methane gas','Has 13 faint rings','28 known moons','One day = 17 hours'],
+  miranda:['Smallest of Uranus’s 5 major moons','Looks like a Frankenstein patchwork',
+    'Has a 20 km high cliff — the tallest in the solar system','Named after Shakespeare’s Miranda'],
+  ariel:['Brightest of Uranus’s moons','Deep canyon systems','Smooth surface with few craters',
+    'Named after a sprite in Shakespeare’s The Tempest'],
+  umbriel:['Darkest of Uranus’s moons','Ancient cratered surface','Oldest terrain in Uranus’s system',
+    'Has a bright “Wunda” ring on its surface'],
+  titania:['Largest moon of Uranus','Huge canyons — up to 1,600 km long','Named after Shakespeare’s fairy queen',
+    'Almost as big as Earth’s Moon'],
+  oberon:['Outermost major moon of Uranus','Ancient, heavily cratered','Has mysterious dark patches',
+    'Named after the king of the fairies in Shakespeare'],
+  neptune:['Windiest planet: 2,100 km/h (faster than sound!)','Deep blue colour from methane',
+    'Takes 165 Earth YEARS to orbit the Sun once','Has dark spots like Jupiter’s storms',
+    '16 known moons','Faint rings'],
+  proteus:['Neptune’s 2nd-largest moon','Very dark — almost as dark as soot',
+    'Irregularly shaped (not a sphere)','Discovered in 1989 by Voyager 2'],
+  triton:['Neptune’s largest moon','Orbits BACKWARDS — retrograde (likely captured)',
+    'Very cold surface: −235°C','Has nitrogen geysers'],
+  pluto:['Was planet #9, now called a “dwarf planet” (since 2006)','Has a HEART on its surface! (Tombaugh Regio)',
+    '5 moons — Charon is the biggest (half the size of Pluto)','Surface temp: −230°C (super cold!)',
+    'Takes 248 Earth years to orbit the Sun','Mountains made of WATER ICE (hard as rock!)',
+    'Visited by New Horizons in 2015','Smaller than Earth’s Moon'],
+  charon:['Pluto’s largest moon — half the size of Pluto','They orbit each other like a double planet',
+    'Discovered in 1978','Sometimes called Pluto’s “partner”']
+};
+
+/* ============ BUILD SCENE ============ */
+const bodies = [];
+const selectable = [];
+let orbitLines = [];
+
+function makeTex(canvasEl){
+  const t = new THREE.CanvasTexture(canvasEl);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function buildScene(){
+  const R = {
+    mercury: ramp([[0,[88,86,84]],[0.5,[140,135,128]],[1,[190,185,175]]]),
+    venus:   ramp([[0,[175,135,75]],[0.5,[220,190,120]],[1,[245,225,170]]]),
+    mars:    ramp([[0,[110,50,30]],[0.5,[180,90,55]],[1,[220,140,100]]]),
+    uranus:  ramp([[0,[120,190,200]],[1,[175,228,232]]]),
+    neptune: ramp([[0,[28,58,150]],[1,[80,120,220]]]),
+    pluto:   ramp([[0,[90,70,60]],[0.5,[160,130,110]],[1,[210,190,170]]])
+  };
+  const BAND = {
+    jupiter: ramp([[0,[110,70,45]],[0.3,[195,150,100]],[0.55,[235,210,175]],[0.75,[205,160,120]],[1,[245,225,195]]]),
+    saturn:  ramp([[0,[150,130,90]],[0.4,[215,195,150]],[0.7,[240,230,200]],[1,[250,245,225]]])
+  };
+  const MOON_R = {
+    phobos:  ramp([[0,[60,50,45]],[1,[140,120,100]]]),
+    deimos:  ramp([[0,[70,60,50]],[1,[150,130,110]]]),
+    io:      ramp([[0,[180,150,50]],[0.5,[230,200,90]],[1,[250,230,150]]]),
+    europa:  ramp([[0,[150,140,120]],[0.5,[210,200,180]],[1,[240,235,220]]]),
+    ganymede:ramp([[0,[80,75,70]],[0.5,[140,130,120]],[1,[190,180,170]]]),
+    callisto:ramp([[0,[50,45,40]],[0.5,[100,90,80]],[1,[150,140,130]]]),
+    titan:   ramp([[0,[150,100,50]],[1,[230,190,120]]]),
+    miranda: ramp([[0,[100,105,110]],[1,[180,185,190]]]),
+    ariel:   ramp([[0,[130,130,138]],[1,[200,200,208]]]),
+    umbriel: ramp([[0,[60,60,65]],[1,[130,130,138]]]),
+    titania: ramp([[0,[120,115,110]],[1,[190,185,180]]]),
+    oberon:  ramp([[0,[100,95,90]],[1,[160,155,150]]]),
+    proteus: ramp([[0,[50,50,55]],[1,[110,110,115]]]),
+    triton:  ramp([[0,[150,140,120]],[1,[220,210,190]]]),
+    charon:  ramp([[0,[100,90,80]],[1,[180,160,140]]])
+  };
+
+  for(const def of BODIES){
+    const group = new THREE.Group();
+    scene.add(group);
+
+    let texture;
+    if(def.id === 'sun'){
+      texture = makeTex(sunTexture());
+    } else if(def.id === 'moon'){
+      texture = makeTex(moonTexture());
+    } else if(def.id === 'earth'){
+      const e = earthTextures();
+      texture = makeTex(e.day);
+      def._earthNight = makeTex(e.night);
+    } else if(BAND[def.id]){
+      texture = makeTex(bandTexture(512, 256, BAND[def.id], def.id === 'jupiter' ? 11 : 9, def.id === 'jupiter' ? 3 : 5));
+    } else if(R[def.id]){
+      texture = makeTex(planetTexture(384, 192, R[def.id], 2.6, 3, BODIES.indexOf(def)));
+    } else if(MOON_R[def.id]){
+      texture = makeTex(planetTexture(256, 128, MOON_R[def.id], 3.0, 3, BODIES.indexOf(def)));
+    }
+
+    let material;
+    if(def.id === 'sun'){
+      material = new THREE.MeshBasicMaterial({ map: texture });
+    } else if(def.id === 'earth'){
+      material = new THREE.ShaderMaterial({
+        uniforms: {
+          dayMap: { value: texture },
+          nightMap: { value: def._earthNight },
+          sunDir: { value: new THREE.Vector3(1, 0, 0) }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+          void main(){
+            vUv = uv;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D dayMap;
+          uniform sampler2D nightMap;
+          uniform vec3 sunDir;
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+          void main(){
+            float d = dot(normalize(vWorldNormal), normalize(sunDir));
+            float mixv = smoothstep(-0.12, 0.22, d);
+            vec3 day = texture2D(dayMap, vUv).rgb;
+            vec3 night = texture2D(nightMap, vUv).rgb;
+            vec3 col = mix(night, day, mixv) + day * 0.06;
+            gl_FragColor = vec4(col, 1.0);
+            #include <colorspace_fragment>
+          }
+        `
+      });
+    } else {
+      material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95, metalness: 0.0 });
+    }
+
+    const segs = def.parent ? 32 : 64;
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(def.displayRadius, segs, Math.floor(segs*0.75)), material);
+    group.add(mesh);
+
+    if(def.id === 'earth'){
+      const cloudMat = new THREE.MeshStandardMaterial({
+        map: makeTex(cloudTexture()), transparent: true, opacity: 0.8,
+        depthWrite: false, roughness: 1, metalness: 0
+      });
+      const clouds = new THREE.Mesh(
+        new THREE.SphereGeometry(def.displayRadius * 1.016, 48, 32), cloudMat
+      );
+      group.add(clouds);
+      def._clouds = clouds;
+    }
+
+    if(def.rings){
+      const inner = def.displayRadius * 1.35;
+      const outer = def.displayRadius * 2.35;
+      const ringMat = new THREE.ShaderMaterial({
+        uniforms: {
+          ringMap: { value: makeTex(ringTexture()) },
+          inner: { value: inner },
+          outer: { value: outer }
+        },
+        vertexShader: `
+          varying vec3 vPos;
+          void main(){
+            vPos = position;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D ringMap;
+          uniform float inner;
+          uniform float outer;
+          varying vec3 vPos;
+          void main(){
+            float r = length(vPos.xy);
+            float u = clamp((r - inner) / (outer - inner), 0.0, 1.0);
+            vec4 c = texture2D(ringMap, vec2(u, 0.5));
+            if(c.a < 0.02) discard;
+            gl_FragColor = vec4(c.rgb, c.a);
+            #include <colorspace_fragment>
+          }
+        `,
+        transparent: true, side: THREE.DoubleSide, depthWrite: false
+      });
+      def._ringMat = ringMat;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 96, 4), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      group.add(ring);
+    }
+
+    if(def.id === 'sun'){
+      const glowMat = new THREE.SpriteMaterial({
+        map: makeTex(glowTexture()),
+        blending: THREE.AdditiveBlending, depthWrite: false, transparent: true
+      });
+      const glow = new THREE.Sprite(glowMat);
+      glow.scale.setScalar(def.displayRadius * 7);
+      group.add(glow);
+    }
+
+    if(def.tilt) group.rotation.z = def.tilt;
+
+    const hitRadius = def.parent
+      ? Math.max(def.displayRadius * 2.5, 0.2)
+      : Math.max(def.displayRadius * 1.9, 0.8);
+    const hit = new THREE.Mesh(
+      new THREE.SphereGeometry(hitRadius, 8, 8),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hit.visible = false;
+    group.add(hit);
+
+    const body = {
+      def, group, mesh, hit,
+      orbitRadius: def.orbitRadius,
+      period: def.period,
+      spin: def.spin,
+      displayRadius: def.displayRadius,
+      orbitStart: Math.random() * Math.PI * 2
+    };
+    hit.userData.body = body;
+    selectable.push(hit);
+    bodies.push(body);
+  }
+
+  for(const b of bodies){
+    if(b.def.parent){
+      const parent = bodies.find(x => x.def.id === b.def.parent);
+      if(parent){
+        parent.group.add(b.group);
+        b.parentBody = parent;
+      }
+    }
+  }
+
+  rebuildOrbits();
+  buildBelts();
+}
+
+function rebuildOrbits(){
+  for(const line of orbitLines){
+    scene.remove(line);
+    line.geometry.dispose();
+    line.material.dispose();
+  }
+  orbitLines = [];
+
+  for(const b of bodies){
+    if(b.def.id === 'sun' || b.parentBody) continue;
+    const pts = [];
+    const seg = 160;
+    if(orbitMode === 'accurate' && b.def.au && b.def.ecc !== undefined){
+      const aDisp = displayFromAU(b.def.au);
+      const ecc = b.def.ecc;
+      for(let i = 0; i <= seg; i++){
+        const E = (i / seg) * Math.PI * 2;
+        pts.push(new THREE.Vector3(
+          aDisp * (Math.cos(E) - ecc), 0,
+          aDisp * Math.sqrt(1 - ecc*ecc) * Math.sin(E)
+        ));
+      }
+    } else {
+      for(let i = 0; i <= seg; i++){
+        const a = (i / seg) * Math.PI * 2;
+        pts.push(new THREE.Vector3(
+          Math.cos(a) * b.orbitRadius, 0, Math.sin(a) * b.orbitRadius
+        ));
+      }
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const line = new THREE.LineLoop(geo, new THREE.LineBasicMaterial({
+      color: 0x3a5a8a, transparent: true, opacity: 0.35
+    }));
+    scene.add(line);
+    orbitLines.push(line);
+  }
+}
+
+/* ============ REAL TEXTURE OVERRIDES ============ */
+const texLoader = new THREE.TextureLoader();
+function loadOne(path){
+  return new Promise(resolve => {
+    texLoader.load(path,
+      tex => { tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; resolve(tex); },
+      undefined,
+      () => resolve(null)
+    );
+  });
+}
+async function findTexture(basePath){
+  for(const ext of ['jpg', 'png']){
+    const t = await loadOne(basePath + '.' + ext);
+    if(t) return t;
+  }
+  return null;
+}
+async function applyRealTextures(){
+  const loaded = [];
+  for(const body of bodies){
+    const id = body.def.id;
+    if(id === 'earth'){
+      const day = await findTexture(TEXTURE_BASE + 'earth_day');
+      if(day){ body.mesh.material.uniforms.dayMap.value = day; loaded.push('earth_day'); }
+      const night = await findTexture(TEXTURE_BASE + 'earth_night');
+      if(night){ body.mesh.material.uniforms.nightMap.value = night; loaded.push('earth_night'); }
+      const clouds = await findTexture(TEXTURE_BASE + 'earth_clouds');
+      if(clouds && body.def._clouds){
+        body.def._clouds.material.map = clouds;
+        body.def._clouds.material.needsUpdate = true;
+        loaded.push('earth_clouds');
+      }
+    } else if(id === 'saturn'){
+      const map = await findTexture(TEXTURE_BASE + 'saturn');
+      if(map){ body.mesh.material.map = map; body.mesh.material.needsUpdate = true; loaded.push('saturn'); }
+      const rings = await findTexture(TEXTURE_BASE + 'saturn_rings');
+      if(rings && body.def._ringMat){
+        body.def._ringMat.uniforms.ringMap.value = rings;
+        loaded.push('saturn_rings');
+      }
+    } else {
+      const map = await findTexture(TEXTURE_BASE + id);
+      if(map){ body.mesh.material.map = map; body.mesh.material.needsUpdate = true; loaded.push(id); }
+    }
+  }
+  console.log('[textures] loaded:', loaded.length ? loaded.join(', ') : 'none — procedural');
+  const badge = document.getElementById('texstatus');
+  badge.textContent = loaded.length ? `Textures: ${loaded.length} loaded` : 'Textures: procedural';
+  badge.classList.add('show');
+  setTimeout(() => badge.classList.remove('show'), 9000);
+}
+
+/* ============ SIMULATION ============ */
+let simTime = 0;
+let paused = false;
+let speedFactor = 1;
+let selected = null;
+let mode = '3d';
+let camTween = null;
+
+function bodyPosition(b){
+  if(b.def.id === 'sun') return { x:0, y:0, z:0 };
+  if(b.parentBody){
+    const a = b.orbitStart + (simTime / (b.period * SECONDS_PER_EARTH_YEAR)) * Math.PI * 2;
+    return { x: Math.cos(a) * b.orbitRadius, y: 0, z: Math.sin(a) * b.orbitRadius };
+  }
+  if(orbitMode === 'accurate' && b.def.au && b.def.ecc !== undefined){
+    const aDisp = displayFromAU(b.def.au);
+    const M = b.orbitStart + (simTime / (b.period * SECONDS_PER_EARTH_YEAR)) * Math.PI * 2;
+    const p = keplerPosition(aDisp, b.def.ecc, M);
+    return { x: p.x, y: 0, z: p.z };
+  }
+  const a = b.orbitStart + (simTime / (b.period * SECONDS_PER_EARTH_YEAR)) * Math.PI * 2;
+  return { x: Math.cos(a) * b.orbitRadius, y: 0, z: Math.sin(a) * b.orbitRadius };
+}
+
+function updateBodies(dt){
+  if(!paused) simTime += dt * speedFactor;
+
+  for(const b of bodies){
+    if(b.def.id === 'sun') continue;
+    const p = bodyPosition(b);
+    b.group.position.set(p.x, p.y, p.z);
+    if(b.mesh) b.mesh.rotation.y += b.spin * dt * (paused ? 0.3 : 1);
+  }
+
+  const earth = bodies.find(b => b.def.id === 'earth');
+  if(earth && earth.mesh.material.uniforms){
+    const tmp = new THREE.Vector3();
+    earth.mesh.getWorldPosition(tmp);
+    earth.mesh.material.uniforms.sunDir.value.copy(tmp).negate().normalize();
+  }
+  if(earth && earth.def._clouds) earth.def._clouds.rotation.y += 0.05 * dt;
+}
+
+/* ============ CAMERA TWEEN ============ */
+function tweenCamera(toPos, toTarget, dur = 1.1){
+  camTween = {
+    fromPos: camera.position.clone(),
+    toPos: toPos.clone(),
+    fromTarget: controls.target.clone(),
+    toTarget: toTarget.clone(),
+    t: 0, dur
+  };
+  controls.enabled = false;
+}
+function updateTween(dt){
+  if(!camTween) return;
+  camTween.t += dt;
+  const k = Math.min(camTween.t / camTween.dur, 1);
+  const e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
+  camera.position.lerpVectors(camTween.fromPos, camTween.toPos, e);
+  controls.target.lerpVectors(camTween.fromTarget, camTween.toTarget, e);
+  if(k >= 1){ camTween = null; controls.enabled = (mode === '3d'); }
+}
+
+/* ============ CARDS ============ */
+function buildCards(){
+  const grid = document.getElementById('cards-grid');
+  const list = BODIES.filter(b => !b.parent || b.id === 'moon');
+  grid.innerHTML = list.map(b => {
+    const thumb = THUMBS[b.id];
+    const fact = (QUICK_FACTS[b.id] || [])[0] || b.fact;
+    return `
+      <div class="card" data-body-id="${b.id}">
+        <div class="card-thumb">
+          ${thumb ? `<img src="${thumb}" alt="${b.name}">` : ''}
+          <div class="fallback" style="background:${b.color}"></div>
+        </div>
+        <div class="card-name">${b.name}</div>
+        <div class="card-type">${b.type.split('·')[0].trim()}</div>
+        <div class="card-fact">${fact}</div>
+      </div>
+    `;
+  }).join('');
+
+  // Image error fallback
+  grid.querySelectorAll('.card-thumb img').forEach(img => {
+    img.addEventListener('error', () => {
+      img.style.display = 'none';
+      const fb = img.nextElementSibling;
+      if(fb) fb.classList.add('show');
+    });
+    img.addEventListener('load', () => {
+      const fb = img.nextElementSibling;
+      if(fb) fb.classList.remove('show');
+    });
+  });
+
+  // Delegated click
+  grid.addEventListener('click', e => {
+    const card = e.target.closest('.card');
+    if(!card) return;
+    const id = card.dataset.bodyId;
+    const body = bodies.find(b => b.def.id === id);
+    if(body){
+      if(tourActive) stopTour();
+      focusBody(body);
+    }
+  });
+}
+
+/* ============ UI ============ */
+const panel = document.getElementById('panel');
+const attract = document.getElementById('attract');
+const loading = document.getElementById('loading');
+const btnTour = document.getElementById('btnTour');
+const btnView = document.getElementById('btnView');
+const btnOrbits = document.getElementById('btnOrbits');
+const btnSpeed = document.getElementById('btnSpeed');
+const btnReset = document.getElementById('btnReset');
+const btnBack = document.getElementById('btnBack');
+const closeBtn = document.getElementById('close');
+const hint = document.getElementById('hint');
+
+let lastInteraction = Date.now();
+let tourActive = false;
+let tourIndex = 0;
+let tourTimer = null;
+
+function touchActivity(){
+  lastInteraction = Date.now();
+  if(!attract.classList.contains('hidden')) attract.classList.add('hidden');
+}
+
+function showPanel(body){
+  const d = body.def;
+  document.getElementById('p-eyebrow').textContent = d.type.split('·')[0].trim();
+  document.getElementById('p-name').textContent = d.name;
+  document.getElementById('p-type').textContent = d.type;
+  document.getElementById('p-description').textContent = d.description || '';
+
+  const thumbWrap = document.getElementById('p-thumb-wrap');
+  const thumbImg = document.getElementById('p-thumb');
+  if(THUMBS[d.id]){
+    thumbImg.src = THUMBS[d.id];
+    thumbImg.alt = d.name;
+    thumbWrap.classList.remove('hidden');
+    thumbImg.onerror = () => { thumbWrap.classList.add('hidden'); };
+  } else {
+    thumbWrap.classList.add('hidden');
+  }
+
+  const quick = QUICK_FACTS[d.id] || [];
+  document.getElementById('p-quick-list').innerHTML =
+    quick.map(f => `<div class="quick-item">${f}</div>`).join('');
+
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelector('.tab[data-tab="details"]').classList.add('active');
+  document.getElementById('p-details').style.display = 'block';
+  document.getElementById('p-quick').style.display = 'none';
+
+  const ratio = d.diameterKm / 12742;
+  let sizeText;
+  if(ratio >= 10) sizeText = `${ratio.toFixed(0)}× Earth`;
+  else if(ratio >= 1) sizeText = `${ratio.toFixed(1)}× Earth`;
+  else sizeText = `${ratio.toFixed(2)}× Earth`;
+  document.getElementById('p-size-text').textContent = sizeText;
+  const fill = Math.min(1, Math.max(0, Math.log10(ratio*100 + 1) / Math.log10(109*100 + 1)));
+  document.getElementById('p-size-fill').style.width = (fill * 100) + '%';
+
+  document.getElementById('p-stats-physical').innerHTML =
+    (d.stats || []).map(([k, v]) => `<div class="stat"><b>${k}</b><span>${v}</span></div>`).join('');
+  document.getElementById('p-stats-orbit').innerHTML =
+    (d.orbitStats || []).map(([k, v]) => `<div class="stat"><b>${k}</b><span>${v}</span></div>`).join('');
+
+  const moons = BODIES.filter(m => m.parent === d.id);
+  const moonsTitle = document.getElementById('p-moons-title');
+  const moonsList = document.getElementById('p-moons-list');
+  if(moons.length){
+    moonsTitle.style.display = 'block';
+    moonsList.style.display = 'flex';
+    moonsList.innerHTML = moons.map(m =>
+      `<button class="moon-btn" data-moon-id="${m.id}">${m.name}</button>`
+    ).join('');
+  } else {
+    moonsTitle.style.display = 'none';
+    moonsList.style.display = 'none';
+    moonsList.innerHTML = '';
+  }
+
+  document.getElementById('p-exploration').textContent = d.exploration || '—';
+  document.getElementById('p-fact').textContent = d.fact;
+
+  panel.classList.add('open');
+}
+function hidePanel(){ panel.classList.remove('open'); }
+
+function focusBody(body){
+  selected = body;
+  paused = true;
+  showPanel(body);
+  touchActivity();
+
+  if(mode === '3d'){
+    const target = new THREE.Vector3();
+    body.mesh.getWorldPosition(target);
+    const dist = Math.max(body.displayRadius * 5.5, 2.2);
+    const dir = new THREE.Vector3().subVectors(camera.position, target);
+    if(dir.lengthSq() < 0.001) dir.set(0, 0.4, 1);
+    dir.normalize();
+    const camPos = target.clone().add(dir.multiplyScalar(dist));
+    camPos.y += dist * 0.22;
+    tweenCamera(camPos, target, 1.1);
+  }
+}
+
+function resetView(){
+  selected = null;
+  paused = false;
+  camTween = null;
+  hidePanel();
+  touchActivity();
+  if(mode === '3d'){
+    camera.position.set(0, 20, 46);
+    controls.target.set(0, 0, 0);
+    controls.enabled = true;
+  }
+}
+
+function stopTour(){
+  tourActive = false;
+  btnTour.classList.remove('active');
+  btnTour.textContent = '▶ Tour';
+  if(tourTimer){ clearTimeout(tourTimer); tourTimer = null; }
+}
+function nextTourStep(){
+  if(!tourActive) return;
+  if(tourIndex >= TOUR_BODIES.length){
+    stopTour();
+    resetView();
+    return;
+  }
+  const body = bodies.find(b => b.def.id === TOUR_BODIES[tourIndex].id);
+  tourIndex++;
+  if(body){
+    focusBody(body);
+    tourTimer = setTimeout(nextTourStep, 9000);
+  }
+}
+function startTour(){
+  if(mode === 'cards') setMode('3d');
+  stopTour();
+  tourActive = true;
+  tourIndex = 0;
+  btnTour.classList.add('active');
+  btnTour.textContent = '■ Stop';
+  attract.classList.add('hidden');
+  touchActivity();
+  nextTourStep();
+}
+
+function setMode(newMode){
+  if(newMode === mode) return;
+  mode = newMode;
+  if(mode === 'cards'){
+    canvas.style.display = 'none';
+    document.getElementById('cards').style.display = 'block';
+    controls.enabled = false;
+    camTween = null;
+    btnView.textContent = '3D View';
+    btnView.classList.add('active');
+    hint.textContent = 'Tap a card to explore';
+  } else {
+    document.getElementById('cards').style.display = 'none';
+    canvas.style.display = 'block';
+    renderer.setSize(innerWidth, innerHeight);
+    controls.enabled = true;
+    btnView.textContent = 'Cards';
+    btnView.classList.remove('active');
+    hint.textContent = 'Drag to orbit · WASD to fly · Scroll to zoom · Tap a planet';
+    if(selected){
+      focusBody(selected);
+    } else {
+      camera.position.set(0, 20, 46);
+      controls.target.set(0, 0, 0);
+    }
+  }
+  touchActivity();
+}
+
+function toggleOrbitMode(){
+  orbitMode = orbitMode === 'simple' ? 'accurate' : 'simple';
+  btnOrbits.textContent = orbitMode === 'accurate' ? 'Orbits: Accurate' : 'Orbits: Simple';
+  btnOrbits.classList.toggle('active', orbitMode === 'accurate');
+  rebuildOrbits();
+  touchActivity();
+}
+
+/* ============ INPUT ============ */
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downPos = null, downTime = 0;
+
+canvas.addEventListener('pointerdown', e => {
+  downPos = { x: e.clientX, y: e.clientY };
+  downTime = performance.now();
+  touchActivity();
+});
+canvas.addEventListener('pointerup', e => {
+  if(!downPos) return;
+  const dx = e.clientX - downPos.x, dy = e.clientY - downPos.y;
+  const dist = Math.hypot(dx, dy);
+  const dt = performance.now() - downTime;
+  downPos = null;
+  if(dist > 9 || dt > 450) return;
+
+  pointer.x = (e.clientX / innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(selectable, false);
+
+  if(hits.length){
+    const body = hits[0].object.userData.body;
+    if(tourActive) stopTour();
+    focusBody(body);
+  } else if(selected){
+    resetView();
+  }
+});
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    const quick = tab.dataset.tab === 'quick';
+    document.getElementById('p-details').style.display = quick ? 'none' : 'block';
+    document.getElementById('p-quick').style.display = quick ? 'block' : 'none';
+  });
+});
+
+document.getElementById('p-moons-list').addEventListener('click', e => {
+  const btn = e.target.closest('.moon-btn');
+  if(!btn) return;
+  const id = btn.dataset.moonId;
+  const mBody = bodies.find(b => b.def.id === id);
+  if(mBody){
+    if(tourActive) stopTour();
+    focusBody(mBody);
+  }
+});
+
+/* Keyboard: WASD free roam + shortcuts */
+const keys = {};
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if(k === 'escape'){ stopTour(); resetView(); }
+  if(k === 'v'){ setMode(mode === '3d' ? 'cards' : '3d'); }
+  if(k === '2'){ setMode('cards'); }
+  if(k === '3'){ setMode('3d'); }
+  if(k === 'o'){ toggleOrbitMode(); }
+});
+addEventListener('keyup', e => {
+  keys[e.key.toLowerCase()] = false;
+});
+addEventListener('blur', () => {
+  for(const k in keys) keys[k] = false;
+});
+
+/* Buttons */
+attract.addEventListener('pointerdown', () => {
+  attract.classList.add('hidden');
+  touchActivity();
+});
+btnTour.addEventListener('click', () => {
+  if(tourActive){ stopTour(); resetView(); } else startTour();
+});
+btnView.addEventListener('click', () => { setMode(mode === '3d' ? 'cards' : '3d'); });
+btnOrbits.addEventListener('click', toggleOrbitMode);
+btnSpeed.addEventListener('click', () => {
+  speedFactor = speedFactor === 1 ? 3 : speedFactor === 3 ? 8 : 1;
+  btnSpeed.textContent = `Speed ${speedFactor}×`;
+  touchActivity();
+});
+btnReset.addEventListener('click', () => {
+  stopTour();
+  speedFactor = 1;
+  btnSpeed.textContent = 'Speed 1×';
+  resetView();
+});
+btnBack.addEventListener('click', () => { stopTour(); resetView(); });
+closeBtn.addEventListener('click', () => { stopTour(); resetView(); });
+
+/* ============ MAIN LOOP ============ */
+const clock = new THREE.Clock();
+
+function updateFreeRoam(dt){
+  if(mode !== '3d' || !controls.enabled) return;
+  const speed = (keys['shift'] ? 30 : 12) * dt;
+  const forward = new THREE.Vector3();
+  camera.getWorldDirection(forward);
+  const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+  const delta = new THREE.Vector3();
+  if(keys['w']) delta.add(forward.clone().multiplyScalar(speed));
+  if(keys['s']) delta.add(forward.clone().multiplyScalar(-speed));
+  if(keys['d']) delta.add(right.clone().multiplyScalar(speed));
+  if(keys['a']) delta.add(right.clone().multiplyScalar(-speed));
+  if(keys['e']) delta.y += speed;
+  if(keys['q']) delta.y -= speed;
+  if(delta.lengthSq() > 0){
+    camera.position.add(delta);
+    controls.target.add(delta);
+  }
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.08);
+  updateBodies(dt);
+  updateFreeRoam(dt);
+  if(mode === '3d'){
+    updateTween(dt);
+    if(controls.enabled) controls.update();
+    renderer.render(scene, camera);
+  }
+
+  if(Date.now() - lastInteraction > IDLE_RESET_MS && !tourActive){
+    if(attract.classList.contains('hidden')){
+      stopTour();
+      selected = null;
+      paused = false;
+      camTween = null;
+      hidePanel();
+      if(mode === '3d'){
+        camera.position.set(0, 20, 46);
+        controls.target.set(0, 0, 0);
+        controls.enabled = true;
+      }
+      attract.classList.remove('hidden');
+      lastInteraction = Date.now();
+    }
+  }
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ============ BOOT ============ */
+(async function boot(){
+  await new Promise(r => setTimeout(r, 60));
+  buildScene();
+  buildCards();
+  loading.classList.add('hidden');
+  animate();
+  applyRealTextures();
+})();
+</script>
+</body>
+</html>
